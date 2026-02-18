@@ -42,7 +42,7 @@ export const save = mutation({
       )
       .first();
     if (existing) {
-      await ctx.db.replace(existing._id, { ...args, userId });
+      await ctx.db.patch(existing._id, args);
     } else {
       await ctx.db.insert("dailyLogs", { ...args, userId });
     }

@@ -255,8 +255,7 @@ export default function App() {
   }
 
   async function handleSaveJournal() {
-    const existing = allLogs?.[todayDayView] || {};
-    await saveLog({ day: todayDayView, ...existing, ...journalDraft, savedAt: new Date().toISOString() });
+    await saveLog({ day: todayDayView, ...journalDraft, savedAt: new Date().toISOString() });
     flash("Saved ✓");
   }
 
@@ -589,6 +588,67 @@ export default function App() {
                     )}
                   </div>
                 )}
+
+                {/* Habit Tracking Summary */}
+                {allLogs && (() => {
+                  const totalPossible = currentDay * PRACTICES.length;
+                  const totalCompleted = Array.from({length: currentDay}, (_, i) => i + 1)
+                    .reduce((sum, d) => sum + Object.values(allLogs[d]?.practices || {}).filter(Boolean).length, 0);
+                  const overallPct = totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
+                  return (
+                    <div style={{ marginTop:"28px" }}>
+                      <SectionHeader icon="◈" label="HABIT TRACKING" />
+                      <div style={{ background:"linear-gradient(135deg,#13100a,#1a1710)", border:"1px solid #2e2a20", borderTop:"3px solid #c9a84c", borderRadius:"4px", padding:"16px", textAlign:"center", marginBottom:"20px" }}>
+                        <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.55rem", letterSpacing:"0.3em", color:"#7a7060", marginBottom:"8px" }}>OVERALL CONSISTENCY</div>
+                        <div style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"2.2rem", color:"#c9a84c", lineHeight:1 }}>{overallPct}%</div>
+                        <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.65rem", color:"#7a6c50", marginTop:"4px" }}>{totalCompleted} / {totalPossible} practices</div>
+                      </div>
+                      {PRACTICES.map(p => {
+                        const completed = Array.from({length: currentDay}, (_, i) => i + 1)
+                          .filter(d => allLogs[d]?.practices?.[p.id]).length;
+                        const pct = currentDay > 0 ? Math.round((completed / currentDay) * 100) : 0;
+                        return (
+                          <div key={p.id} style={{ marginBottom:"10px" }}>
+                            <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"4px" }}>
+                              <span style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.7rem", color:"#7a7060" }}>{p.label}</span>
+                              <span style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.7rem", color:"#c9a84c" }}>{completed}/{currentDay} ({pct}%)</span>
+                            </div>
+                            <div style={{ height:"4px", background:"#1e1b14", borderRadius:"2px", overflow:"hidden" }}>
+                              <div style={{ height:"100%", width:`${pct}%`, background:"linear-gradient(90deg,#7a5c1e,#c9a84c)", borderRadius:"2px", transition:"width 0.5s ease" }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {/* Daily grid */}
+                      <div style={{ marginTop:"20px" }}>
+                        <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.55rem", letterSpacing:"0.3em", color:"#4a4535", marginBottom:"10px" }}>DAILY COMPLETION</div>
+                        <div style={{ display:"flex", gap:"3px", flexWrap:"wrap" }}>
+                          {Array.from({length: TOTAL_DAYS}, (_, i) => i + 1).map(day => {
+                            const dayPractices = allLogs[day]?.practices || {};
+                            const done = Object.values(dayPractices).filter(Boolean).length;
+                            const ratio = done / PRACTICES.length;
+                            const isPast = day <= currentDay;
+                            return (
+                              <div key={day} title={`Day ${day}: ${done}/${PRACTICES.length}`} style={{
+                                width:"12px", height:"12px", borderRadius:"2px",
+                                background: !isPast ? "#1a1710" : ratio === 0 ? "#2e2a20" : ratio < 0.5 ? "#5a4a1e" : ratio < 1 ? "#8a7030" : "#c9a84c",
+                                opacity: isPast ? 1 : 0.3,
+                              }} />
+                            );
+                          })}
+                        </div>
+                        <div style={{ display:"flex", gap:"12px", marginTop:"8px" }}>
+                          {[["#2e2a20","None"],["#5a4a1e","< Half"],["#8a7030","Half+"],["#c9a84c","All"]].map(([bg,lbl]) => (
+                            <div key={lbl} style={{ display:"flex", alignItems:"center", gap:"4px" }}>
+                              <div style={{ width:"8px", height:"8px", borderRadius:"1px", background:bg }} />
+                              <span style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.55rem", color:"#4a4535" }}>{lbl}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
