@@ -2,8 +2,11 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
 export const get = query({
-  args: { userId: v.string(), type: v.string() },
-  handler: async (ctx, { userId, type }) => {
+  args: { type: v.string() },
+  handler: async (ctx, { type }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return null;
+    const userId = identity.subject;
     return await ctx.db
       .query("measurements")
       .withIndex("by_user_type", (q) => q.eq("userId", userId).eq("type", type))
@@ -13,7 +16,6 @@ export const get = query({
 
 export const save = mutation({
   args: {
-    userId: v.string(),
     type: v.string(),
     weight: v.optional(v.string()),
     neck: v.optional(v.string()),
@@ -32,16 +34,19 @@ export const save = mutation({
     recordedAt: v.string(),
   },
   handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const userId = identity.subject;
     const existing = await ctx.db
       .query("measurements")
       .withIndex("by_user_type", (q) =>
-        q.eq("userId", args.userId).eq("type", args.type)
+        q.eq("userId", userId).eq("type", args.type)
       )
       .first();
     if (existing) {
-      await ctx.db.replace(existing._id, args);
+      await ctx.db.replace(existing._id, { ...args, userId });
     } else {
-      await ctx.db.insert("measurements", args);
+      await ctx.db.insert("measurements", { ...args, userId });
     }
   },
 });

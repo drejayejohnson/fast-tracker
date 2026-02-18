@@ -1,22 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useQuery, useMutation } from "convex/react";
+import { useUser, SignInButton, UserButton } from "@clerk/clerk-react";
 import { api } from "../convex/_generated/api";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 const FAST_START = new Date("2026-02-18T19:00:00");
 const FAST_END   = new Date("2026-03-20T19:00:00");
 const TOTAL_DAYS = 30;
-
-// Generate or retrieve a stable userId from localStorage
-function getUserId() {
-  let id = localStorage.getItem("fast_user_id");
-  if (!id) {
-    id = "user_" + Math.random().toString(36).slice(2, 11);
-    localStorage.setItem("fast_user_id", id);
-  }
-  return id;
-}
-const USER_ID = getUserId();
 
 const DAILY_INTENTIONS = [
   { theme: "The Threshold", intention: "I stand at the edge of the ordinary. Today I release what no longer serves and step into the sacred unknown.", scripture: "Be still and know." },
@@ -210,6 +200,7 @@ function MeasurementForm({ draft, setDraft, onSave, onCancel, notesPlaceholder, 
 
 // ── Main App ───────────────────────────────────────────────────────────────
 export default function App() {
+  const { isSignedIn, user, isLoaded } = useUser();
   const [activeTab,    setActiveTab]    = useState("Today");
   const [currentDay]                   = useState(getDayNumber());
   const [todayDayView, setTodayDayView] = useState(getDayNumber());
@@ -221,10 +212,10 @@ export default function App() {
   const [journalDraft, setJournalDraft] = useState({ weight:"", emotional:"", mental:"", physical:"", spiritual:"", gratitude:"", morning_notes:"", evening_notes:"" });
   const [saveStatus,   setSaveStatus]   = useState("");
 
-  // ── Convex queries ──
-  const startData  = useQuery(api.measurements.get, { userId: USER_ID, type: "start" });
-  const endData    = useQuery(api.measurements.get, { userId: USER_ID, type: "end"   });
-  const allLogs    = useQuery(api.dailyLogs.getAll, { userId: USER_ID });
+  // ── Convex queries (userId now comes from auth, not args) ──
+  const startData  = useQuery(api.measurements.get, isSignedIn ? { type: "start" } : "skip");
+  const endData    = useQuery(api.measurements.get, isSignedIn ? { type: "end"   } : "skip");
+  const allLogs    = useQuery(api.dailyLogs.getAll, isSignedIn ? {} : "skip");
 
   // ── Convex mutations ──
   const saveMeasurement  = useMutation(api.measurements.save);
@@ -254,28 +245,47 @@ export default function App() {
   function flash(msg) { setSaveStatus(msg); setTimeout(() => setSaveStatus(""), 2500); }
 
   async function handleSaveStart() {
-    await saveMeasurement({ userId: USER_ID, type: "start", ...startDraft, recordedAt: new Date().toISOString() });
+    await saveMeasurement({ type: "start", ...startDraft, recordedAt: new Date().toISOString() });
     setShowStartForm(false); flash("Saved ✓");
   }
 
   async function handleSaveEnd() {
-    await saveMeasurement({ userId: USER_ID, type: "end", ...endDraft, recordedAt: new Date().toISOString() });
+    await saveMeasurement({ type: "end", ...endDraft, recordedAt: new Date().toISOString() });
     setShowEndForm(false); flash("Saved ✓");
   }
 
   async function handleSaveJournal() {
     const existing = allLogs?.[todayDayView] || {};
-    await saveLog({ userId: USER_ID, day: todayDayView, ...existing, ...journalDraft, savedAt: new Date().toISOString() });
+    await saveLog({ day: todayDayView, ...existing, ...journalDraft, savedAt: new Date().toISOString() });
     flash("Saved ✓");
   }
 
   async function togglePractice(day, practiceId) {
-    await togglePracticeFn({ userId: USER_ID, day, practiceId });
+    await togglePracticeFn({ day, practiceId });
   }
 
   const progress = Math.min((currentDay / TOTAL_DAYS) * 100, 100);
   const todayIntention = DAILY_INTENTIONS[(todayDayView - 1) % DAILY_INTENTIONS.length];
   const { results: diffResults, totalInches, weightDiff } = calcDiff(startData, endData);
+
+  if (!isLoaded) return (
+    <div style={{ background:"#0d0b0e", minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center" }}>
+      <div style={{ color:"#c9a84c", fontFamily:"Georgia, serif", fontSize:"1.2rem", letterSpacing:"0.3em" }}>PREPARING YOUR SANCTUARY…</div>
+    </div>
+  );
+
+  if (!isSignedIn) return (
+    <div style={{ background:"#0d0b0e", minHeight:"100vh", display:"flex", alignItems:"center", justifyContent:"center", flexDirection:"column", gap:"32px" }}>
+      <div style={{ textAlign:"center" }}>
+        <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.65rem", letterSpacing:"0.4em", color:"#7a7060", marginBottom:"12px" }}>Sacred Fast · 30 Days</div>
+        <div style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"2.4rem", fontWeight:300, color:"#e8dfc8", lineHeight:1.1, marginBottom:"8px" }}>Jaye's Journey</div>
+        <div style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"1rem", color:"#7a6c50", fontStyle:"italic" }}>Sign in to begin your sacred record.</div>
+      </div>
+      <SignInButton mode="modal">
+        <button className="btn-gold" style={{ padding:"14px 40px", fontSize:"0.9rem" }}>Sign In with Google</button>
+      </SignInButton>
+    </div>
+  );
 
   const loading = startData === undefined || allLogs === undefined;
 
@@ -313,8 +323,13 @@ export default function App() {
 
       {/* Header */}
       <div style={{ padding:"32px 24px 20px", borderBottom:"1px solid #1e1b14" }}>
-        <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.65rem", letterSpacing:"0.4em", color:"#7a7060", marginBottom:"6px" }}>Sacred Fast · 30 Days</div>
-        <div style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"2.1rem", fontWeight:300, color:"#e8dfc8", lineHeight:1.1 }}>Jaye's Journey</div>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start" }}>
+          <div>
+            <div style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.65rem", letterSpacing:"0.4em", color:"#7a7060", marginBottom:"6px" }}>Sacred Fast · 30 Days</div>
+            <div style={{ fontFamily:"'Cormorant Garamond',serif", fontSize:"2.1rem", fontWeight:300, color:"#e8dfc8", lineHeight:1.1 }}>Jaye's Journey</div>
+          </div>
+          <UserButton afterSignOutUrl="/" />
+        </div>
         <div style={{ marginTop:"20px" }}>
           <div style={{ display:"flex", justifyContent:"space-between", marginBottom:"8px" }}>
             <span style={{ fontFamily:"'Jost',sans-serif", fontSize:"0.75rem", color:"#7a7060" }}>DAY {currentDay} OF {TOTAL_DAYS}</span>

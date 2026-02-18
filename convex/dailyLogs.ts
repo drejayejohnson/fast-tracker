@@ -2,13 +2,15 @@ import { query, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
 export const getAll = query({
-  args: { userId: v.string() },
-  handler: async (ctx, { userId }) => {
+  args: {},
+  handler: async (ctx) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) return {};
+    const userId = identity.subject;
     const logs = await ctx.db
       .query("dailyLogs")
       .withIndex("by_user_day", (q) => q.eq("userId", userId))
       .collect();
-    // Return as a map keyed by day number
     const map: Record<number, any> = {};
     logs.forEach((log) => { map[log.day] = log; });
     return map;
@@ -17,7 +19,6 @@ export const getAll = query({
 
 export const save = mutation({
   args: {
-    userId: v.string(),
     day: v.number(),
     weight: v.optional(v.string()),
     emotional: v.optional(v.string()),
@@ -31,27 +32,32 @@ export const save = mutation({
     savedAt: v.string(),
   },
   handler: async (ctx, args) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const userId = identity.subject;
     const existing = await ctx.db
       .query("dailyLogs")
       .withIndex("by_user_day", (q) =>
-        q.eq("userId", args.userId).eq("day", args.day)
+        q.eq("userId", userId).eq("day", args.day)
       )
       .first();
     if (existing) {
-      await ctx.db.replace(existing._id, args);
+      await ctx.db.replace(existing._id, { ...args, userId });
     } else {
-      await ctx.db.insert("dailyLogs", args);
+      await ctx.db.insert("dailyLogs", { ...args, userId });
     }
   },
 });
 
 export const togglePractice = mutation({
   args: {
-    userId: v.string(),
     day: v.number(),
     practiceId: v.string(),
   },
-  handler: async (ctx, { userId, day, practiceId }) => {
+  handler: async (ctx, { day, practiceId }) => {
+    const identity = await ctx.auth.getUserIdentity();
+    if (!identity) throw new Error("Not authenticated");
+    const userId = identity.subject;
     const existing = await ctx.db
       .query("dailyLogs")
       .withIndex("by_user_day", (q) => q.eq("userId", userId).eq("day", day))
