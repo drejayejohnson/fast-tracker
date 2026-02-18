@@ -1,0 +1,9 @@
+{
+  "name": "Jaye's Sacred Fast",
+  "short_name": "Sacred Fast",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0b0e",
+  "theme_color": "#0d0b0e",
+  "icons": []
+}
